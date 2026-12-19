@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="local-token" content="__LOCAL_TOKEN__"><title>Han Mebel Studio</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body><aside><div class="brand"><b>H</b><span>Han Mebel<small>Studio workspace</small></span></div>
+<nav><button data-tab="compose" class="active">Create post</button><button data-tab="inbox">Inbox</button><button data-tab="edit">Edit post</button><button data-tab="drafts">Drafts</button><button data-tab="settings">Settings</button></nav>
+<p class="aside-note">Private local workspace<br>Keep this application running for replies.</p></aside>
+<main><header><div class="eyebrow">HAN MEBEL / WORKSPACE</div><h1 id="title">Create a post</h1><p id="subtitle">Prepare media and write a caption with Gemini.</p></header>
+<div id="notice" role="status" aria-live="polite"></div>
+<section id="compose" class="panel">
+<div class="card"><h2>Media</h2><label class="drop">Choose an image or video<input id="media" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"><small>JPG, PNG, WebP, MP4 or MOV · up to 14 MB</small></label><div id="preview"></div></div>
+<div class="card"><h2>Caption</h2><label>Language<select id="language"><option value="ru">Russian</option><option value="ky">Kyrgyz</option></select></label><label>Product details (optional)<input id="notes" placeholder="Material, size or confirmed price"></label>
+<button id="generate" class="secondary">Generate with Gemini</button>
+<label>Caption<textarea id="caption" maxlength="2200" rows="7" placeholder="Review and edit the caption here"></textarea></label>
+<div class="actions"><button id="saveDraft" class="secondary">Save draft</button><button id="publish">Publish to Instagram</button></div></div>
+</section>
+<section id="inbox" class="panel" hidden><div class="card"><h2>Messages</h2><button id="refresh">Refresh inbox</button><div id="threads"></div></div><div class="card"><h2 id="conversation">Conversation</h2><div id="messages"></div><label>Reply<textarea id="reply" maxlength="1000"></textarea></label><button id="send">Send reply</button></div></section>
+<section id="edit" class="panel" hidden><div class="card"><h2>Update a caption</h2><label>Instagram post URL<input id="postUrl" type="url" placeholder="https://www.instagram.com/p/..."></label><label>New caption<textarea id="editCaption" maxlength="2200" rows="7"></textarea></label><label>What should AI improve?<input id="editNotes" placeholder="Make it shorter or clearer"></label><button id="revise" class="secondary">Improve with Gemini</button><button id="editSubmit">Update caption</button><p>Only posts owned by your signed-in Instagram account can be edited.</p></div></section>
+<section id="drafts" class="panel" hidden><div class="card"><h2>Saved captions</h2><button id="loadDrafts">Load drafts</button><div id="draftList"></div></div></section>
+<section id="settings" class="panel" hidden>
+<div class="card"><h2>Gemini</h2><label>API key<input id="key" type="password" autocomplete="off"></label><button id="setKey">Set key for this session</button><button id="clearKey" class="secondary">Clear key</button></div>
+<div class="card"><h2>Instagram</h2><label>Username<input id="username" autocomplete="off"></label><label>Password<input id="password" type="password" autocomplete="off"></label><button id="login">Sign in</button><button id="browser" class="secondary">Open Instagram browser</button><p>Complete any verification in the separate browser window. The browser profile stores the Instagram session locally.</p></div>
+<div class="card"><h2>Automatic replies</h2><label class="check"><input id="auto" type="checkbox"> Enable AI replies to unread DMs</label><p>Checks every minute while this server is running. Customer messages are sent to Google Gemini. Review your store’s privacy obligations first.</p></div>
+<div class="card"><h2>Supabase drafts</h2><label>Email<input id="email" type="email" autocomplete="off"></label><label>Password<input id="cloudPassword" type="password" autocomplete="off"></label><button id="cloudLogin">Sign in to Supabase</button><button id="cloudLogout" class="secondary">Sign out</button><p>Create an account in your Supabase project’s Authentication dashboard first.</p></div>
+</section>
+</main></body></html>

@@ -1,0 +1,9 @@
+{
+  "name": "han-mebel-kg",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"start":"node server.js","test":"node --test *.test.js","install-browser":"playwright install chromium"},
+  "dependencies": {"playwright":"^1.55.0"},
+  "engines":{"node":">=20"}
+}
