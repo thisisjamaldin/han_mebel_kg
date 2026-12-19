@@ -5,8 +5,8 @@
 <p class="aside-note">Hosted workspace · Supabase</p></aside>
 <main><header><div class="eyebrow">HAN MEBEL / STUDIO</div><h1 id="title">Sign in</h1><p id="subtitle">Manage your Instagram workspace online.</p></header>
 <div id="notice" role="status" aria-live="polite"></div>
-<section id="auth" class="panel"><div class="card"><h2>Studio sign in</h2><label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label><button id="signIn">Sign in</button><p>Use your Supabase Auth account. The owner creates it in the Supabase dashboard.</p></div></section>
-<div id="workspace" hidden><div class="bar"><span id="connection">Instagram disconnected</span><button id="signOut" class="secondary">Sign out</button></div>
+<section id="auth" class="panel"><div class="card"><h2>Studio access</h2><label>Private studio key<input id="accessKey" type="password" autocomplete="current-password"></label><button id="signIn">Open studio</button><p>Enter your private studio key. No Supabase account is needed.</p></div></section>
+<div id="workspace" hidden><div class="bar"><span id="connection">Instagram disconnected</span><button id="signOut" class="secondary">Lock studio</button></div>
 <section id="compose" class="panel"><div class="card"><h2>Product media</h2><label class="drop">Choose JPEG, MP4 or MOV<input id="media" type="file" accept="image/jpeg,video/mp4,video/quicktime"><small>Up to 20 MB · AI analysis up to 12 MB</small></label><div id="preview"></div></div>
 <div class="card"><h2>Caption</h2><label>Language<select id="language"><option value="ru">Russian</option><option value="ky">Kyrgyz</option></select></label>
 <label>Product details<input id="notes" placeholder="Size, material, confirmed price"></label><button id="generate" class="secondary">Generate with Gemini</button>

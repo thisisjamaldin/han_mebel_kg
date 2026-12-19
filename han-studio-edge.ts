@@ -149,11 +149,46 @@ Deno.serve(async(req:Request)=>{
     if(req.method!=="POST") return json({error:"Method not allowed"},405);
     const bearer=req.headers.get("Authorization")?.match(/^Bearer (.+)$/i)?.[1];
     if(!bearer) return json({error:"Sign in first."},401);
-    const {data:{user},error:authError}=await db.auth.getUser(bearer);
-    if(authError || !user) return json({error:"Invalid session."},401);
+    if(!/^[a-f0-9]{64}$/.test(bearer)) return json({error:"Invalid studio key."},401);
+    const {data:access,error:accessError}=await db.from("studio_access").select("owner_id").eq("key_hash",await digest(bearer)).maybeSingle();
+    if(accessError || !access) return json({error:"Invalid studio key."},401);
+    const owner=String(access.owner_id);
+    if(action==="upload") {
+      const mime=(req.headers.get("content-type")||"").split(";")[0];
+      const ext:Record<string,string>={"image/jpeg":"jpg","video/mp4":"mp4","video/quicktime":"mov"};
+      if(!ext[mime]) fail("Unsupported media.");
+      const max=20*1024*1024;
+      if(Number(req.headers.get("content-length")||0)>max) fail("Media exceeds 20 MB.");
+      const reader=req.body?.getReader(); if(!reader) fail("Missing media.");
+      const chunks:Uint8Array[]=[];let size=0;
+      while(true){const part=await reader.read();if(part.done) break;size+=part.value.length;
+        if(size>max){await reader.cancel();fail("Media exceeds 20 MB.");} chunks.push(part.value);}
+      if(!size) fail("Empty media.");
+      const path=owner+"/"+random()+"."+ext[mime];
+      const {error}=await db.storage.from("studio-media").upload(path,new Blob(chunks,{type:mime}),{contentType:mime});
+      if(error) fail("Media upload failed.");
+      return json({path,mime});
+    }
     if(Number(req.headers.get("content-length")||0)>100000) fail("Request too large.");
     const b=await req.json();
-    let c=await row(user.id), config=c?await unseal(c.sealed):{};
+    let c=await row(owner), config=c?await unseal(c.sealed):{};
+    if(action==="messages") {
+      const {data,error}=await db.from("studio_messages").select("peer_id,direction,body,sent_at").eq("owner_id",owner).order("sent_at",{ascending:true}).limit(1000);
+      if(error) fail("Could not load messages.");
+      return json({messages:data||[]});
+    }
+    if(action==="draft-save") {
+      const caption=String(b.caption||"").trim();
+      if(!caption || caption.length>2200) fail("Invalid caption.");
+      const {error}=await db.from("studio_drafts").insert({owner_id:owner,caption});
+      if(error) fail("Could not save draft.");
+      return json({ok:true});
+    }
+    if(action==="draft-load") {
+      const {data,error}=await db.from("studio_drafts").select("caption").eq("owner_id",owner).order("created_at",{ascending:false}).limit(1).maybeSingle();
+      if(error) fail("Could not load draft.");
+      return json({caption:data?.caption||""});
+    }
     if(action==="status") return json({configured:!!c,connected:!!c?.ig_id,username:config.username||"",
       appId:config.appId||"",hasSecret:!!config.secret,hasGemini:!!config.gemini,
       verifyToken:config.verify||"",auto:!!c?.auto_reply,callback:base+"/callback",webhook:base+"/webhook"});
@@ -166,13 +201,13 @@ Deno.serve(async(req:Request)=>{
       if(b.gemini) config.gemini=String(b.gemini).trim();
       if(!config.secret) fail("Enter the Instagram App Secret.");
       config.verify ||= random();
-      await save(user.id,config,c?.ig_id||null,!!c?.auto_reply);
+      await save(owner,config,c?.ig_id||null,!!c?.auto_reply);
       return json({ok:true});
     }
     if(!c) fail("Save connection settings first.");
     if(action==="authorize") {
       const state=random();
-      const {error}=await db.from("studio_oauth_states").insert({state_hash:await digest(state),owner_id:user.id,expires_at:new Date(Date.now()+600000).toISOString()});
+      const {error}=await db.from("studio_oauth_states").insert({state_hash:await digest(state),owner_id:owner,expires_at:new Date(Date.now()+600000).toISOString()});
       if(error) fail("Could not start authorization.");
       const auth=new URL("https://www.instagram.com/oauth/authorize");
       auth.search=new URLSearchParams({client_id:config.appId,redirect_uri:base+"/callback",response_type:"code",
@@ -182,7 +217,7 @@ Deno.serve(async(req:Request)=>{
     }
     if(action==="auto") {
       if(b.enabled && (!c.ig_id || !config.gemini)) fail("Connect Instagram and save Gemini first.");
-      const {error}=await db.from("studio_connections").update({auto_reply:!!b.enabled}).eq("owner_id",user.id);
+      const {error}=await db.from("studio_connections").update({auto_reply:!!b.enabled}).eq("owner_id",owner);
       if(error) fail("Could not update setting.");
       return json({ok:true});
     }
@@ -191,7 +226,7 @@ Deno.serve(async(req:Request)=>{
       let media: {mime:string,data:string}|undefined;
       if(b.path) {
         const path=String(b.path);
-        if(!path.startsWith(user.id+"/") || !/^[a-zA-Z0-9_./-]+$/.test(path) || path.includes("..")) fail("Invalid media path.");
+        if(!path.startsWith(owner+"/") || !/^[a-zA-Z0-9_./-]+$/.test(path) || path.includes("..")) fail("Invalid media path.");
         const {data:file,error}=await db.storage.from("studio-media").download(path);
         if(error || !file || file.size>12*1024*1024) fail("AI media must be at most 12 MB.");
         const bytes=new Uint8Array(await file.arrayBuffer());
@@ -210,12 +245,12 @@ Deno.serve(async(req:Request)=>{
         const refresh=new URL("https://graph.instagram.com/refresh_access_token");
         refresh.search=new URLSearchParams({grant_type:"ig_refresh_token",access_token:config.token}).toString();
         const fresh=await checked(await fetch(refresh),"Token refresh");
-        config.token=fresh.access_token;config.tokenAt=Date.now();await save(user.id,config,c.ig_id,c.auto_reply);
+        config.token=fresh.access_token;config.tokenAt=Date.now();await save(owner,config,c.ig_id,c.auto_reply);
       } catch { /* Existing token may still be valid. Reconnect if Instagram rejects it. */ }
     }
     if(action==="publish") {
       const path=String(b.path||"");
-      if(!path.startsWith(user.id+"/") || !/^[a-zA-Z0-9_./-]+$/.test(path) || path.includes("..")) fail("Invalid media path.");
+      if(!path.startsWith(owner+"/") || !/^[a-zA-Z0-9_./-]+$/.test(path) || path.includes("..")) fail("Invalid media path.");
       const caption=String(b.caption||"").trim();
       if(!caption || caption.length>2200) fail("Caption must contain 1–2200 characters.");
       const {data:s,error}=await db.storage.from("studio-media").createSignedUrl(path,3600);
@@ -224,12 +259,12 @@ Deno.serve(async(req:Request)=>{
       if(b.type==="video") {params.media_type="REELS";params.video_url=s.signedUrl;}
       else params.image_url=s.signedUrl;
       const container=await graph(config,c.ig_id+"/media","POST",params);
-      const {error:saveError}=await db.from("studio_uploads").insert({container_id:String(container.id),owner_id:user.id});
+      const {error:saveError}=await db.from("studio_uploads").insert({container_id:String(container.id),owner_id:owner});
       if(saveError) fail("Could not track upload.");
       return json({containerId:String(container.id)});
     }
     if(action==="publish-ready") {
-      const {data:job}=await db.from("studio_uploads").select("*").eq("owner_id",user.id).eq("container_id",String(b.containerId||"")).maybeSingle();
+      const {data:job}=await db.from("studio_uploads").select("*").eq("owner_id",owner).eq("container_id",String(b.containerId||"")).maybeSingle();
       if(!job) fail("Upload not found.");
       if(job.published_id) return json({publishedId:job.published_id});
       const status=await graph(config,job.container_id,"GET",{fields:"status_code"});
@@ -246,10 +281,10 @@ Deno.serve(async(req:Request)=>{
     if(action==="send") {
       const peer=String(b.peer||""), message=String(b.message||"").trim();
       if(!/^\d+$/.test(peer) || !message || message.length>1000) fail("Invalid reply.");
-      const {data:known}=await db.from("studio_messages").select("id").eq("owner_id",user.id).eq("peer_id",peer).eq("direction","in").limit(1);
+      const {data:known}=await db.from("studio_messages").select("id").eq("owner_id",owner).eq("peer_id",peer).eq("direction","in").limit(1);
       if(!known?.length) fail("Select a customer conversation first.");
       const sent=await graph(config,c.ig_id+"/messages","POST",{recipient:JSON.stringify({id:peer}),message:JSON.stringify({text:message})});
-      await db.from("studio_messages").insert({id:String(sent.message_id||random()),owner_id:user.id,peer_id:peer,direction:"out",body:message});
+      await db.from("studio_messages").insert({id:String(sent.message_id||random()),owner_id:owner,peer_id:peer,direction:"out",body:message});
       return json({ok:true});
     }
     return json({error:"Unknown action."},404);

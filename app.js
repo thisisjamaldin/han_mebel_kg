@@ -1,24 +1,16 @@
 const URL_BASE="https://zdwmcvactkhneaciuoqm.supabase.co";
 const PUBLIC_KEY="sb_publishable_ILqZFxtpgTcr321uzBHLuQ_fK5ldlk0";
 const $=id=>document.getElementById(id);
-let session=null, filePath="", fileMime="", container="", peer="", preview="";
-try {session=JSON.parse(sessionStorage.getItem("han-session")||"null");} catch {}
+let session=sessionStorage.getItem("han-studio-key")||"", filePath="", fileMime="", container="", peer="", preview="";
 function notice(s,bad=false){$("notice").textContent=s;$("notice").classList.toggle("error",bad);}
-function store(s){session=s;if(s)sessionStorage.setItem("han-session",JSON.stringify(s));else sessionStorage.removeItem("han-session");}
+function store(s){session=s;if(s)sessionStorage.setItem("han-studio-key",s);else sessionStorage.removeItem("han-studio-key");}
 async function request(path,options={}){
-  const r=await fetch(URL_BASE+path,{...options,headers:{apikey:PUBLIC_KEY,...(session?.access_token?{Authorization:"Bearer "+session.access_token}:{}),...options.headers}});
+  const r=await fetch(URL_BASE+path,{...options,headers:{apikey:PUBLIC_KEY,...(session?{Authorization:"Bearer "+session}:{}),...options.headers}});
   const raw=await r.text();let data;try{data=raw?JSON.parse(raw):{};}catch{throw Error("Invalid server response.");}
-  if(!r.ok)throw Error(data.error||data.message||data.msg||"Request failed ("+r.status+").");
+  if(!r.ok)throw Error(data.error||data.message||"Request failed ("+r.status+").");
   return data;
 }
-async function auth(grant,body){
-  const s=await request("/auth/v1/token?grant_type="+grant,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  s.expires_at=Date.now()+Number(s.expires_in||3600)*1000;store(s);
-}
-async function ensure(){
-  if(!session)throw Error("Sign in first.");
-  if(session.expires_at<Date.now()+60000)await auth("refresh_token",{refresh_token:session.refresh_token});
-}
+async function ensure(){if(!session)throw Error("Open the studio first.");}
 async function api(action,body={}){
   await ensure();
   return request("/functions/v1/han-studio/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -29,7 +21,7 @@ function tab(name){
   document.querySelectorAll(".panel").forEach(p=>p.hidden=p.id!==(session?name:"auth"));
   document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));
   $("title").textContent=session?titles[name]:"Sign in";
-  $("subtitle").textContent=session?"Manage your online Instagram workspace.":"Sign in to your private workspace.";
+  $("subtitle").textContent=session?"Manage your online Instagram workspace.":"Unlock your private workspace.";
 }
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{tab(b.dataset.tab);notice("");}));
 async function status(){
@@ -45,8 +37,13 @@ async function start(){
   document.querySelectorAll("nav button").forEach(b=>b.disabled=!session);
   tab("compose");
 }
-run("signIn",async()=>{try{await auth("password",{email:$("email").value,password:$("password").value});await start();notice("Signed in.");}finally{$("password").value="";}});
-run("signOut",async()=>{try{await request("/auth/v1/logout",{method:"POST"});}catch{}store(null);peer="";filePath="";await start();notice("Signed out.");});
+run("signIn",async()=>{
+  const key=$("accessKey").value.trim();
+  try{if(!/^[a-f0-9]{64}$/.test(key))throw Error("Enter the 64-character studio key.");
+    store(key);await status();await start();notice("Studio open.");
+  }catch(e){store("");throw e;}finally{$("accessKey").value="";}
+});
+run("signOut",async()=>{store("");peer="";filePath="";fileMime="";await start();notice("Studio locked.");});
 run("saveSettings",async()=>{
   await api("settings",{appId:$("appId").value,secret:$("secret").value,gemini:$("gemini").value});
   $("secret").value="";$("gemini").value="";await status();notice("Settings saved securely.");
@@ -69,13 +66,8 @@ async function upload(){
   if(filePath)return filePath;
   const f=$("media").files[0];if(!f)throw Error("Choose media first.");
   await ensure();
-  const ext={"image/jpeg":"jpg","video/mp4":"mp4","video/quicktime":"mov"}[f.type];
-  if(!ext)throw Error("Unsupported media.");
-  const path=session.user.id+"/"+crypto.randomUUID()+"."+ext;
-  const r=await fetch(URL_BASE+"/storage/v1/object/studio-media/"+path,{method:"POST",headers:{
-    apikey:PUBLIC_KEY,Authorization:"Bearer "+session.access_token,"Content-Type":f.type},body:f});
-  if(!r.ok)throw Error("Media upload failed ("+r.status+").");
-  filePath=path;fileMime=f.type;return path;
+  const result=await request("/functions/v1/han-studio/upload",{method:"POST",headers:{"Content-Type":f.type},body:f});
+  filePath=result.path;fileMime=result.mime;return filePath;
 }
 run("generate",async()=>{
   notice("Uploading media for analysis…");const path=await upload();
@@ -101,19 +93,19 @@ run("publish",async()=>{
 run("checkPublish",async()=>{if(!await checkPublish())notice("Still processing.");});
 run("saveDraft",async()=>{
   await ensure();const caption=$("caption").value.trim();if(!caption||caption.length>2200)throw Error("Enter a caption.");
-  await request("/rest/v1/drafts",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify({caption})});
+  await api("draft-save",{caption});
   notice("Draft saved.");
 });
 run("loadDraft",async()=>{
-  await ensure();const r=await request("/rest/v1/drafts?select=caption&order=created_at.desc&limit=1");
-  if(!r.length)throw Error("No drafts yet.");$("caption").value=r[0].caption;notice("Latest draft loaded.");
+  const r=await api("draft-load");
+  if(!r.caption)throw Error("No drafts yet.");$("caption").value=r.caption;notice("Latest draft loaded.");
 });
 function button(label,fn){
   const el=document.createElement("button");el.className="item";el.textContent=label;
   el.addEventListener("click",()=>Promise.resolve().then(fn).catch(e=>notice(e.message,true)));return el;
 }
 async function messages(){
-  await ensure();return request("/rest/v1/studio_messages?select=peer_id,direction,body,sent_at&order=sent_at.asc&limit=1000");
+  return (await api("messages")).messages;
 }
 function conversation(all,id){
   peer=id;$("peer").textContent="Customer "+id;$("messages").replaceChildren();

@@ -1,26 +1,28 @@
-# Han Mebel Studio — hosted edition
+# Han Mebel Studio
 
-The GitHub Pages dashboard uses Supabase Auth, Storage, Postgres and the `han-studio` Edge Function. Instagram uses Meta's Instagram Login API. No Instagram password or local worker is required.
+The [online dashboard](https://thisisjamaldin.github.io/han_mebel_kg/) runs on GitHub Pages with Supabase Storage, Postgres and the `han-studio` Edge Function. It does not require Supabase Auth or a local computer. The private studio key is supplied separately to the owner. Never commit it.
 
-## Connect
+## Connect Instagram and Gemini
 
-1. In [Supabase Authentication](https://supabase.com/dashboard/project/zdwmcvactkhneaciuoqm/auth/users), create a user for yourself with email and password. Disable public signups in Auth settings if this is a private single-owner studio.
-2. Create a Business app at [Meta for Developers](https://developers.facebook.com/apps/). Add Instagram API with Instagram Login. Use a Business or Creator Instagram account.
-3. Open the [hosted dashboard](https://thisisjamaldin.github.io/han_mebel_kg/) and sign in using the Supabase user. In Settings enter the Instagram App ID and Instagram App Secret from the Instagram product setup, plus your Gemini API key. Save.
-4. Copy the OAuth redirect URI displayed in Settings to the Meta Instagram Login configuration. Copy the webhook URL and verify token to Meta's Instagram webhook configuration and subscribe to messages. Enable the app's required permissions and add your Instagram account as an authorized tester while the app is in development. Accept any tester invitation on Instagram.
-5. Select Connect Instagram and authorize the account. The app requests basic, content publishing and message management permissions. Meta may require App Review and advanced access for accounts outside app roles. Check the Meta dashboard for current requirements.
-6. Upload a JPEG, MP4 or MOV, generate a caption and review it before publishing. Enable automatic replies only after reviewing the customer privacy implications.
+1. Open the dashboard and unlock it using your private studio key.
+2. Create a Business app at [Meta for Developers](https://developers.facebook.com/apps/) and add Instagram API with Instagram Login. Use an Instagram Business or Creator account.
+3. In Settings enter the Instagram App ID, Instagram App Secret and your Gemini API key. Save securely.
+4. Copy the OAuth redirect URI, webhook URL and verify token from Settings into your Meta app. Subscribe to messages. Configure permissions and add your Instagram account as an authorized tester if required. Accept any tester invitation in Instagram.
+5. Select Connect Instagram and authorize. Meta may require App Review and advanced access for accounts outside app roles.
+6. Upload a JPEG, MP4 or MOV, generate and review the caption, then publish. Enable automatic replies in Settings only after reviewing the privacy implications.
 
-## Limitations
+## Limits and privacy
 
-- The inbox displays text messages received through webhooks after configuration. Instagram messaging rules and time windows apply.
-- Published captions cannot reliably be edited through the Instagram API. The Posts tab can generate a revised caption and link to the post for editing in Instagram.
-- Video processing may take time. Use Check publishing status to finish publishing.
-- Media is kept in a private Supabase Storage bucket. Files over 12 MB cannot be analyzed by Gemini in this version. Manage storage usage in Supabase.
-- Meta tokens expire. The service attempts refresh on use after seven days; reconnect if authorization expires. Automatic refresh during long idle periods is not configured.
-- Free tiers have usage limits. Google Gemini receives media selected for analysis and messages when auto-reply is enabled.
-- Live Instagram authorization, publishing and webhook delivery require your Meta app configuration and have not been tested with your account.
+- The inbox shows text messages received through webhooks after configuration. Instagram messaging permissions and time windows apply.
+- Published captions can be revised in Posts and copied into Instagram for editing.
+- Video processing can take time. Use Check publishing status to finish publishing.
+- Media is kept in private Supabase Storage. Files over 12 MB cannot be analyzed by Gemini. Uploads are limited to 20 MB.
+- Tokens may expire. The service attempts refresh on use after seven days. Reconnect if authorization expires.
+- Google Gemini receives selected media and, when automatic replies are enabled, customer messages. Free tiers have usage limits.
+- Live Instagram authorization, publishing and webhook delivery require Meta configuration and must be verified with the owner's account.
 
-## Deployment
+## Security and deployment
 
-The SQL migration and Edge Function source are included in the repository root as `202612190002_hosted_studio.sql` and `han-studio-edge.ts`. Older local-worker files are unused by this hosted edition. The function verifies Supabase user tokens for dashboard actions and verifies Meta signatures for incoming webhooks. Its public callback validates a short-lived, single-use OAuth state. Secrets are encrypted server-side using a key derived from the Supabase service role key. Rotating that key requires re-entering saved credentials and reconnecting. Keep service role keys private. Never place Meta or Gemini secrets in GitHub or browser code.
+The Edge Function checks a high-entropy studio key against its server-side SHA-256 hash. The key stays in browser session storage until the studio is locked or the tab is closed. Treat it as a password and rotate it if exposed. The server verifies Meta webhook signatures and short-lived single-use OAuth state. Credentials are encrypted server-side using a key derived from the Supabase service role key. Rotating that key requires re-entering saved credentials and reconnecting.
+
+The SQL migrations and Edge Function source are included in this repository. Keep the service role key, studio key, Meta app secret and Gemini key out of GitHub. Earlier local files are retained for reference and are not needed by the hosted dashboard.
