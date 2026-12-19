@@ -1,0 +1,30 @@
+name: Import source archive
+on:
+  push:
+    paths:
+      - han_mebel_kg_source.zip
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and commit application
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          root = pathlib.Path.cwd()
+          with zipfile.ZipFile('han_mebel_kg_source.zip') as archive:
+              for entry in archive.infolist():
+                  target = (root / entry.filename).resolve()
+                  if not target.is_relative_to(root) or '.git' in target.relative_to(root).parts or '.github' in target.relative_to(root).parts:
+                      raise ValueError('Invalid archive path')
+              archive.extractall(root)
+          PY
+          rm han_mebel_kg_source.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Import Han Mebel Studio application'
+          git push
